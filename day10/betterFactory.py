@@ -7,9 +7,23 @@ simply:
     that result divided by 2 -> recursion of that.
     the formula: nro of buttons pressed + 2 * f(target)
     where min(f(target)) >= 0 and end of recursion at 0
+
+Not very fast, took like 10min.
 """
 
-import sys
+import sys, itertools
+
+
+class Combination:
+    def __init__(self, switches, value) -> None:
+        self.switches: set = switches
+        self.value: int = value
+
+    def __str__(self) -> str:
+        return f"{self.switches}[{self.value}]"
+
+    def __repr__(self) -> str:
+        return f"{self.switches}[{self.value}]"
 
 
 class Node:
@@ -144,6 +158,35 @@ def insertSwitches(parent: Node, switches: list, tree: list, cache: dict) -> lis
     return nodes
 
 
+def getBitsFromSet(switches: list) -> int:
+    bits = 0
+    for switch in switches:
+        bits = bits ^ switch.value
+    return bits
+
+
+def getBitsFromCombination(combination: Combination) -> int:
+    bits = 0
+    for switch in combination.switches:
+        bits = bits ^ switch.value
+    combination.value = bits
+    return bits
+
+
+def checkSwitches(machineData: Machine_data) -> dict:
+    cache = dict()
+    iters = list()
+    for length in range(len(machineData.switches)):
+        iters += list(itertools.combinations(machineData.switches, length + 1))
+    for combination in iters:
+        combo = Combination(set(combination), 0)
+        cache[combo] = getBitsFromCombination(combo)
+
+    # Adding zero press
+    cache[Combination({Switch("()", 0)}, 0)] = 0
+    return cache
+
+
 def mapMachine(machine: Machine_data):
     cache = dict()
     root = Node(Switch("(0)", 0), None)
@@ -158,6 +201,14 @@ def mapMachine(machine: Machine_data):
             nodes += insertSwitches(node, machine.switches, tree, cache)
         lowestNodes = nodes
     return cache
+
+
+def getMatchingFromCache(machineData: Machine_data, cache: dict) -> list:
+    possibles = list()
+    for combination in cache:
+        if cache[combination] == machineData.binaryObjective:
+            possibles.append(combination)
+    return possibles
 
 
 def getPosibles(cache: dict, machine: Machine_data) -> list:
@@ -178,9 +229,9 @@ def divideObjectiveByTwo(objective: list) -> list:
     return [k // 2 for k in objective]
 
 
-def getNumberOfButtonPresses(possible: set) -> int:
-    size = len(possible)
-    if size == 1 and possible.pop().value == 0:
+def getNumberOfButtonPresses(possible: Combination) -> int:
+    size = len(possible.switches)
+    if size == 1 and possible.switches.pop().value == 0:
         return 0
     return size
 
@@ -192,21 +243,18 @@ def getMin(machineData) -> int:
     if machineData.binaryObjective in machine_cache:
         return machine_cache[machineData.binaryObjective]
     elif machineData.objective.count(0) == len(machineData.objective):
-        # machine_cache[machineData.binaryObjective] = 0
         return 0
     elif min(machineData.objective) < 0:
-        machine_cache[machineData.binaryObjective] = 100000
         return 100000
 
-    mapping = mapMachine(machineData)
-    possibles = getPosibles(mapping, machineData)
-    print(machineData)
-    print(possibles)
+    mapping = checkSwitches(machineData)
+    possibles = getMatchingFromCache(machineData, mapping)
+    # print(machineData)
+    # print(possibles)
     if len(possibles) == 0:
-        machine_cache[machineData.binaryObjective] = 100000
         return 100000
 
-    machine_cache[machineData.binaryObjective] = min(
+    some = min(
         [
             (
                 getNumberOfButtonPresses(possible)
@@ -214,7 +262,7 @@ def getMin(machineData) -> int:
                 * getMin(
                     Machine_data(
                         divideObjectiveByTwo(
-                            subtractObjective(machineData.objective, possible)
+                            subtractObjective(machineData.objective, possible.switches)
                         ),
                         machineData.switches,
                     )
@@ -223,7 +271,7 @@ def getMin(machineData) -> int:
             for possible in possibles
         ]
     )
-    return machine_cache[machineData.binaryObjective]
+    return some
 
 
 try:
@@ -238,6 +286,13 @@ with open(FILE_PATH, "r") as file:
     for machine in machine_files:
         machine_cache = dict()
         machineData = getDataLine(machine)
+        # print(machineData)
+        # [print(x) for x in checkSwitches(machineData)]
+        # print("possible")
+        # [
+        #     print(y)
+        #     for y in getMatchingFromCache(machineData, checkSwitches(machineData))
+        # ]
         minium = getMin(machineData)
         print(minium)
         count += minium
